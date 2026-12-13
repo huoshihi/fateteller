@@ -1,0 +1,303 @@
+import { GoogleGenAI } from '@google/genai';
+import type {
+  AiDailyFortune,
+  AiSettings,
+  BaZiChart,
+  DailyAlmanac,
+  UserProfile,
+} from '../types';
+import { buildChartContextBlock } from './baziEngine';
+
+function getToneInstruction(tone: AiSettings['tone']): string {
+  if (tone === 'classical') {
+    return '語氣風格：採用溫潤典雅的書卷古風批命口吻，適度運用命理術語並隨即用白話點明，有如茶室雅談，切忌危言聳聽或恐嚇。';
+  }
+  return '語氣風格：採用現代、溫和、清晰且具生活洞察力的解析口吻，將八字五行轉譯為現代職場、感情與日常決策建議，務實而不迷信。';
+}
+
+function getThreePillarRule(isThreePillars: boolean): string {
+  if (!isThreePillars) {
+    return '此為完整四柱命盤，可綜合年月日與時柱結構分析。';
+  }
+  return '【重要規則】使用者未知出生時辰，目前採「三柱論命」（僅有年、月、日六字，缺少時柱）。你絕對不可臆測或杜撰時柱干支，也不可斷言子女宮或晚年定數；請專注於日主特質、年月格局、現有五行平衡，以及今日流日干支的互動。';
+}
+
+const DAILY_FORTUNE_SCHEMA = {
+  type: 'object',
+  properties: {
+    score: {
+      type: 'integer',
+      description: '今日個人綜合運勢指數，介於 55 至 98 之間。',
+    },
+    verdict: {
+      type: 'string',
+      description: '一句 8 到 18 字的今日總結判詞，簡練有韻味。',
+    },
+    overallAnalysis: {
+      type: 'string',
+      description: '80 到 140 字的今日整體運勢解析，需具體點出日主與今日流日干支的生剋關係。',
+    },
+    dimensions: {
+      type: 'object',
+      properties: {
+        career: { type: 'string', description: '事業與工作建議（30-55字）' },
+        wealth: { type: 'string', description: '財運與消費提醒（30-55字）' },
+        relationship: { type: 'string', description: '人際與感情互動（30-55字）' },
+        wellbeing: { type: 'string', description: '身心作息與節奏（30-55字）' },
+      },
+      required: ['career', 'wealth', 'relationship', 'wellbeing'],
+    },
+    personalYi: {
+      type: 'array',
+      items: { type: 'string' },
+      description: '3 到 4 項結合個人八字的現代生活「今日專屬宜」，每項 4-10 字。',
+    },
+    personalJi: {
+      type: 'array',
+      items: { type: 'string' },
+      description: '3 到 4 項結合個人八字的現代生活「今日專屬忌」，每項 4-10 字。',
+    },
+    dailyReminder: {
+      type: 'string',
+      description: '一句溫馨具體的今日行動小叮嚀（20-45字）。',
+    },
+  },
+  required: [
+    'score',
+    'verdict',
+    'overallAnalysis',
+    'dimensions',
+    'personalYi',
+    'personalJi',
+    'dailyReminder',
+  ],
+};
+
+function normalizeGeminiError(error: unknown): string {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (msg.includes('API_KEY_INVALID') || msg.includes('401') || msg.includes('403')) {
+    return 'API Key 似乎無效或尚未啟用，請檢查 Google AI Studio 的 Gemini API Key。';
+  }
+  if (msg.includes('429') || msg.toLowerCase().includes('quota') || msg.toLowerCase().includes('rate')) {
+    return '已達 Gemini API 速率或免費額度上限，請稍候再試，或切換至較輕量的 gemini-3.5-flash-lite。';
+  }
+  if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) {
+    return '網路連線異常，無法連上 Google Gemini API，請檢查網路狀態。';
+  }
+  return `呼叫 Gemini API 失敗：${msg}`;
+}
+
+export async function generateAiDailyFortune(
+  profile: UserProfile,
+  chart: BaZiChart,
+  almanac: DailyAlmanac,
+  settings: AiSettings,
+): Promise<AiDailyFortune> {
+  if (!settings.apiKey.trim()) {
+    throw new Error('請先在右上角「AI 設定」中填入你的 Gemini API Key。');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: settings.apiKey.trim() });
+  const chartContext = buildChartContextBlock(profile, chart, almanac);
+
+  const systemInstruction = `你是「素箋」的專業東方命理與生活顧問，精通八字子平法與現代心理溝通。
+請一律使用繁體中文（台灣習慣用語）作答。
+${getToneInstruction(settings.tone)}
+${getThreePillarRule(chart.isThreePillars)}
+請根據提供的精準排盤與今日流日資料，輸出結構化 JSON，內容需貼近現代日常生活，避免空泛套話。`;
+
+  try {
+    const interaction = await ai.interactions.create({
+      model: settings.model,
+      system_instruction: systemInstruction,
+      input: `請為以下命盤產生「今日專屬個人運勢」：\n\n${chartContext}`,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: DAILY_FORTUNE_SCHEMA,
+      },
+    });
+
+    const text = interaction.output_text;
+    if (!text) {
+      throw new Error('AI 未回傳有效內容，請重試。');
+    }
+
+    const parsed = JSON.parse(text) as Omit<AiDailyFortune, 'generatedAt' | 'modelUsed'>;
+    return {
+      ...parsed,
+      score: Math.min(99, Math.max(50, Number(parsed.score) || 78)),
+      generatedAt: new Date().toLocaleTimeString('zh-TW', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      modelUsed: settings.model,
+    };
+  } catch (err) {
+    throw new Error(normalizeGeminiError(err));
+  }
+}
+
+export async function streamConsultationReply(params: {
+  profile: UserProfile;
+  chart: BaZiChart;
+  almanac: DailyAlmanac;
+  settings: AiSettings;
+  prompt: string;
+  previousInteractionId?: string;
+  onDelta: (chunk: string) => void;
+}): Promise<{ interactionId?: string; fullText: string }> {
+  const {
+    profile,
+    chart,
+    almanac,
+    settings,
+    prompt,
+    previousInteractionId,
+    onDelta,
+  } = params;
+
+  if (!settings.apiKey.trim()) {
+    throw new Error('請先在右上角「AI 設定」中填入你的 Gemini API Key。');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: settings.apiKey.trim() });
+  const chartContext = buildChartContextBlock(profile, chart, almanac);
+
+  const systemInstruction = `你是「素箋」的專屬八字問事顧問，擅長結合子平八字與現代務實思考，為使用者解惑。
+請一律使用繁體中文（台灣用語）回答。
+${getToneInstruction(settings.tone)}
+${getThreePillarRule(chart.isThreePillars)}
+
+回答結構建議：
+1. 先用簡短 1-2 句直指核心觀點（點出命盤特質或今日／近期氣場的關鍵）。
+2. 結合命主八字（例如日主特質、五行平衡、十神傾向）與實際處境，條列 2-3 個具體可執行的建議或風險提醒。
+3. 若為「抉擇二選一」問題，請客觀拆解兩個選項各自適合的面向、盲點與行動時機，幫助使用者做決定，不替對方做宿命論的死命令。
+4. 語氣沉穩有溫度，篇幅精煉好讀（約 250–450 字）。
+
+以下是命主經程式精準算出的排盤與今日曆法資料（請以此為唯一準據，切勿自行重新換算干支）：
+${chartContext}`;
+
+  let fullText = '';
+  let interactionId: string | undefined = previousInteractionId;
+
+  try {
+    const stream = await ai.interactions.create({
+      model: settings.model,
+      system_instruction: systemInstruction,
+      input: prompt,
+      previous_interaction_id: previousInteractionId,
+      stream: true,
+    });
+
+    for await (const event of stream) {
+      if (event.event_type === 'interaction.created' && event.interaction?.id) {
+        interactionId = event.interaction.id;
+      } else if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+        const piece = event.delta.text ?? '';
+        if (piece) {
+          fullText += piece;
+          onDelta(piece);
+        }
+      } else if (event.event_type === 'interaction.completed' && event.interaction?.id) {
+        interactionId = event.interaction.id;
+      }
+    }
+
+    return { interactionId, fullText };
+  } catch (err) {
+    throw new Error(normalizeGeminiError(err));
+  }
+}
+
+export async function streamRelationshipGuide(params: {
+  profileA: UserProfile;
+  chartA: BaZiChart;
+  profileB: UserProfile;
+  chartB: BaZiChart;
+  relationType: string;
+  focusTopic: string;
+  almanac: DailyAlmanac;
+  settings: AiSettings;
+  onDelta: (chunk: string) => void;
+}): Promise<string> {
+  const {
+    profileA,
+    chartA,
+    profileB,
+    chartB,
+    relationType,
+    focusTopic,
+    almanac,
+    settings,
+    onDelta,
+  } = params;
+
+  if (!settings.apiKey.trim()) {
+    throw new Error('請先在右上角「AI 設定」中填入你的 Gemini API Key。');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: settings.apiKey.trim() });
+
+  const summarize = (p: UserProfile, c: BaZiChart) => {
+    const pillars = c.pillars
+      .map((pl) => (pl.isUnknown ? `${pl.label}:未知` : `${pl.label}:${pl.gan}${pl.zhi}(${pl.tenGod})`))
+      .join('、');
+    const els = (['木', '火', '土', '金', '水'] as const)
+      .map((el) => `${el}${c.elementCounts[el]}`)
+      .join(' ');
+    return `${p.name}（${p.gender === 'male' ? '男' : '女'}，屬${c.zodiac}，${
+      c.isThreePillars ? '三柱論命' : '完整四柱'
+    }）
+- 日主：${c.dayMaster}（${c.dayMasterElement}）
+- 命盤：${pillars}
+- 五行分佈：${els}（偏旺：${c.strongestElement}｜偏弱：${c.weakestElements.join('、')}）`;
+  };
+
+  const systemInstruction = `你是「素箋」的八字人際與關係顧問。
+請使用繁體中文（台灣用語），以平等、現代、建設性的角度撰寫「雙人日常相處與溝通指南」，絕不以宿命論斷言「合或不合 / 剋誰」。
+${getToneInstruction(settings.tone)}
+若任一方為三柱論命（缺乏時柱），請切勿猜測其時柱或子女／晚年運勢，僅以已知年月日三柱與日主五行互動來剖析性格與溝通模式。
+
+請用以下清晰分節回覆：
+### 一、兩人氣場與五行互補
+### 二、日常相處最合拍的地方
+### 三、容易踩雷的溝通盲點
+### 四、實用相處心法（3 條具體做法）`;
+
+  const userInput = `請分析以下兩位的「${relationType}」日常相處與溝通指南（參考日期：${almanac.displayDate}）：
+
+【甲方】
+${summarize(profileA, chartA)}
+
+【乙方】
+${summarize(profileB, chartB)}
+
+${focusTopic.trim() ? `【特別想了解的互動主題】\n${focusTopic.trim()}` : ''}`;
+
+  let fullText = '';
+  try {
+    const stream = await ai.interactions.create({
+      model: settings.model,
+      system_instruction: systemInstruction,
+      input: userInput,
+      store: false,
+      stream: true,
+    });
+
+    for await (const event of stream) {
+      if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+        const piece = event.delta.text ?? '';
+        if (piece) {
+          fullText += piece;
+          onDelta(piece);
+        }
+      }
+    }
+
+    return fullText;
+  } catch (err) {
+    throw new Error(normalizeGeminiError(err));
+  }
+}

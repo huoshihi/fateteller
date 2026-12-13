@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --paper-bg: #faf7f2;
+    --paper-card: #fffdf9;
+    --paper-subtle: #f3ede2;
+    --paper-border: #e4dbcd;
+    --ink-primary: #231f1d;
+    --ink-secondary: #6e655b;
+    --ink-muted: #9b9185;
+    --seal-red: #b83b2a;
+  }
+
+  body {
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background-color: var(--paper-bg);
+    color: var(--ink-primary);
+    background-image:
+      radial-gradient(rgba(166, 124, 82, 0.045) 1px, transparent 0),
+      radial-gradient(rgba(184, 59, 42, 0.025) 1px, transparent 0);
+    background-size: 28px 28px;
+    background-position: 0 0, 14px 14px;
+  }
+
+  .font-serif-tc {
+    font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  }
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #f3ede2;
+}
+::-webkit-scrollbar-thumb {
+  background: #d2c6b4;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b5a692;
+}
+
+.paper-card {
+  background-color: #fffdf9;
+  border: 1px solid #e4dbcd;
+  box-shadow: 0 1px 2px rgba(35, 31, 29, 0.03), 0 6px 20px rgba(110, 101, 91, 0.04);
+}
+
+.seal-stamp {
+  border: 1.5px solid #b83b2a;
+  color: #b83b2a;
+  background: rgba(184, 59, 42, 0.04);
+  font-family: "Noto Serif TC", serif;
+  letter-spacing: 0.12em;
+}
