@@ -5,11 +5,14 @@ import type {
   AnnualFlowSummary,
   BaZiChart,
   DailyAlmanac,
+  DivinationCastResult,
   FortuneLot,
+  JiaobeiRecord,
   MonthlyFlowItem,
   UserProfile,
 } from '../types';
 import { buildChartContextBlock } from './baziEngine';
+import { formatLineLabel } from './iching';
 
 function getToneInstruction(tone: AiSettings['tone']): string {
   if (tone === 'classical') {
@@ -407,6 +410,154 @@ ${getThreePillarRule(chart.isThreePillars)}
 - 流年太歲互動：${annual.taiSuiNote}
 - 指定流月：${month.lunarMonthName}「${month.ganZhi}月」（節氣區間：${month.startDateStr} ${month.startJie}起 ～ ${month.endDateStr}）
 - 流月五行與節奏：天干${month.ganElement}・地支${month.zhiElement}｜${month.relationTag}｜狀態「${month.rhythmStatus}」（${month.rhythmNote}）
+
+${chartContext}`;
+
+  let fullText = '';
+  try {
+    const stream = await ai.interactions.create({
+      model: settings.model,
+      system_instruction: systemInstruction,
+      input: userInput,
+      store: false,
+      stream: true,
+    });
+
+    for await (const event of stream) {
+      if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+        const piece = event.delta.text ?? '';
+        if (piece) {
+          fullText += piece;
+          onDelta(piece);
+        }
+      }
+    }
+
+    return fullText;
+  } catch (err) {
+    throw new Error(normalizeGeminiError(err));
+  }
+}
+
+export async function streamHexagramInterpretation(params: {
+  profile: UserProfile;
+  chart: BaZiChart;
+  almanac: DailyAlmanac;
+  cast: DivinationCastResult;
+  question: string;
+  settings: AiSettings;
+  onDelta: (chunk: string) => void;
+}): Promise<string> {
+  const { profile, chart, almanac, cast, question, settings, onDelta } = params;
+
+  if (!settings.apiKey.trim()) {
+    throw new Error('尚未設定 Gemini API Key，無法進行 AI 解卦。');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: settings.apiKey.trim() });
+  const chartContext = buildChartContextBlock(profile, chart, almanac);
+
+  const linesDetail = cast.lines
+    .map((v, idx) => formatLineLabel(v, idx + 1))
+    .join('、');
+  const movingSummary =
+    cast.movingLineIndices.length > 0
+      ? `第 ${cast.movingLineIndices.join('、')} 爻發動，變卦為「第${cast.changed?.number}卦 ${cast.changed?.fullName}（上${cast.changed?.upper.name}${cast.changed?.upper.nature}・下${cast.changed?.lower.name}${cast.changed?.lower.nature}）」，變卦卦辭：「${cast.changed?.guaci}」`
+      : '六爻皆靜（無動爻），以本卦卦辭與上下卦體用互動為主。';
+
+  const systemInstruction = `你是「素箋」精通《周易》六十四卦與子平八字的現代解卦顧問。
+請使用繁體中文（台灣用語），以理性、溫潤、切中核心的方式解讀使用者占得的卦象，並適度呼應其八字日主特質與今日流日氣場，切忌恐嚇或迷信話術。
+${getToneInstruction(settings.tone)}
+${getThreePillarRule(chart.isThreePillars)}
+
+請用以下清晰結構回覆（約 320–480 字）：
+### 一、本卦象意與核心格局
+（解析本卦上下八卦五行生剋、卦辭白話意涵）
+### 二、動爻與變卦趨勢
+（說明事情演變方向；若無動爻則說明守成與關鍵點）
+### 三、結合命盤的務實建議
+（針對所問之事提出 2–3 點具體行動步驟與避坑提醒）`;
+
+  const userInput = `【起卦結果】
+- 所問之事：${question.trim() || '近期整體運勢與方向指引'}
+- 本卦：第 ${cast.primary.number} 卦「${cast.primary.fullName}」（上${cast.primary.upper.name}${cast.primary.upper.nature}[${cast.primary.upper.element}]・下${cast.primary.lower.name}${cast.primary.lower.nature}[${cast.primary.lower.element}]）
+- 本卦卦辭：${cast.primary.guaci}
+- 六爻明細（自初爻至上爻）：${linesDetail}
+- 動變情形：${movingSummary}
+
+${chartContext}`;
+
+  let fullText = '';
+  try {
+    const stream = await ai.interactions.create({
+      model: settings.model,
+      system_instruction: systemInstruction,
+      input: userInput,
+      store: false,
+      stream: true,
+    });
+
+    for await (const event of stream) {
+      if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+        const piece = event.delta.text ?? '';
+        if (piece) {
+          fullText += piece;
+          onDelta(piece);
+        }
+      }
+    }
+
+    return fullText;
+  } catch (err) {
+    throw new Error(normalizeGeminiError(err));
+  }
+}
+
+export async function streamJiaobeiInterpretation(params: {
+  profile: UserProfile;
+  chart: BaZiChart;
+  almanac: DailyAlmanac;
+  mode: 'single' | 'triple';
+  records: JiaobeiRecord[];
+  question: string;
+  settings: AiSettings;
+  onDelta: (chunk: string) => void;
+}): Promise<string> {
+  const { profile, chart, almanac, mode, records, question, settings, onDelta } = params;
+
+  if (!settings.apiKey.trim()) {
+    throw new Error('尚未設定 Gemini API Key，無法進行 AI 解筊。');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: settings.apiKey.trim() });
+  const chartContext = buildChartContextBlock(profile, chart, almanac);
+
+  const historyLines = records
+    .map(
+      (r) =>
+        `第 ${r.round} 擲：${r.label}（${r.leftCup === 'yang' ? '陽面' : '陰面'}＋${
+          r.rightCup === 'yang' ? '陽面' : '陰面'
+        }）`,
+    )
+    .join('\n');
+  const latest = records[records.length - 1];
+
+  const systemInstruction = `你是「素箋」的東方民俗與現代生活決策顧問，熟悉傳統擲筊意涵（聖筊＝允准順遂、笑筊＝條件未明或心中早有定見宜再釐清、陰筊＝不宜或尚有阻礙宜緩行）與八字命理。
+請使用繁體中文（台灣用語），以尊重傳統又務實清醒的態度，結合本次擲筊結果、所問之事與命主八字特質給出溫和具體的解讀，不恐嚇、不神棍。
+${getToneInstruction(settings.tone)}
+${getThreePillarRule(chart.isThreePillars)}
+
+請用以下精煉結構回覆（約 240–360 字）：
+### 一、本次筊象意涵
+### 二、結合命盤與現況的思考角度
+### 三、建議的下一步做法（2–3 條）`;
+
+  const userInput = `【誠心擲筊紀錄】
+- 模式：${mode === 'triple' ? '連三聖筊模式（重大請示）' : '單次請示'}
+- 所問之事：${question.trim() || '針對心中所想之事請示方向'}
+- 最新結果：${latest?.label ?? ''}
+- 完整過程：
+${historyLines}
 
 ${chartContext}`;
 

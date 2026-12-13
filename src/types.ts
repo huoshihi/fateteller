@@ -182,6 +182,7 @@ export type ActiveTab =
   | 'chart'
   | 'picker'
   | 'lot'
+  | 'divination'
   | 'consult'
   | 'relationship'
   | 'journal';
@@ -231,10 +232,53 @@ export type JournalCategory =
   | 'consult'
   | 'decision'
   | 'lot'
+  | 'divination'
   | 'fortune'
   | 'monthly'
   | 'relationship'
   | 'note';
+
+export type CoinLineValue = 6 | 7 | 8 | 9;
+
+export interface TrigramInfo {
+  key: string; // 3-bit bottom-to-top e.g. '111'
+  name: string;
+  symbol: string;
+  nature: string;
+  element: FiveElement;
+}
+
+export interface HexagramInfo {
+  number: number;
+  shortName: string;
+  fullName: string;
+  upperKey: string;
+  lowerKey: string;
+  upper: TrigramInfo;
+  lower: TrigramInfo;
+  guaci: string;
+}
+
+export interface DivinationCastResult {
+  lines: CoinLineValue[]; // index 0 = 初爻 (bottom), index 5 = 上爻 (top)
+  movingLineIndices: number[]; // 1-based line numbers (1..6)
+  primary: HexagramInfo;
+  changed: HexagramInfo | null;
+  castAt: string;
+}
+
+export type JiaobeiOutcome = 'sheng' | 'xiao' | 'yin';
+
+export interface JiaobeiRecord {
+  id: string;
+  round: number;
+  outcome: JiaobeiOutcome;
+  label: '聖筊' | '笑筊' | '陰筊';
+  leftCup: 'yang' | 'yin'; // yang = flat face up, yin = curved back up
+  rightCup: 'yang' | 'yin';
+  question: string;
+  timestamp: string;
+}
 
 export interface CalendarDayCell {
   dateStr: string;

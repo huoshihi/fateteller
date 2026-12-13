@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calendar,
   CalendarCheck2,
+  Compass,
   KeyRound,
   MessageSquareText,
   ScrollText,
@@ -47,6 +48,7 @@ import { CalendarFlowView } from './components/CalendarFlowView';
 import { BaZiChartView } from './components/BaZiChartView';
 import { DatePickerHelper } from './components/DatePickerHelper';
 import { DailyLotView } from './components/DailyLotView';
+import { DivinationView } from './components/DivinationView';
 import { ConsultRoom } from './components/ConsultRoom';
 import { RelationshipView } from './components/RelationshipView';
 import { JournalView } from './components/JournalView';
@@ -63,6 +65,7 @@ const NAV_TABS: Array<{
   { id: 'chart', label: '八字命盤', icon: BookOpen },
   { id: 'picker', label: '擇日小幫手', icon: CalendarCheck2 },
   { id: 'lot', label: '每日一籤', icon: ScrollText },
+  { id: 'divination', label: '八卦擲筊', icon: Compass },
   { id: 'consult', label: '清談問事', icon: MessageSquareText },
   { id: 'relationship', label: '相處指南', icon: Users },
   { id: 'journal', label: '問事手札', icon: BookMarked },
@@ -453,7 +456,7 @@ ${aiFortune.overallAnalysis}
         {/* Navigation Tabs */}
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <nav
-            className="flex items-center gap-1 overflow-x-auto pb-0 -mb-px"
+            className="flex items-center gap-0.5 overflow-x-auto pb-0 -mb-px"
             aria-label="主導覽"
           >
             {NAV_TABS.map((tab) => {
@@ -464,14 +467,14 @@ ${aiFortune.overallAnalysis}
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1 border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-colors ${
                     isActive
                       ? 'border-[#B83B2A] text-[#231F1D]'
                       : 'border-transparent text-[#7A7268] hover:text-[#231F1D]'
                   }`}
                 >
                   <Icon
-                    className={`h-4 w-4 ${
+                    className={`h-3.5 w-3.5 ${
                       isActive ? 'text-[#B83B2A]' : 'text-[#9B9185]'
                     }`}
                   />
@@ -560,6 +563,17 @@ ${aiFortune.overallAnalysis}
             aiSettings={aiSettings}
             drawnRecord={currentDrawnLot}
             onSaveDrawnRecord={handleSaveDrawnLot}
+            onBookmarkToJournal={handleBookmarkToJournal}
+            onOpenSettings={() => setSettingsModalOpen(true)}
+          />
+        )}
+
+        {activeTab === 'divination' && (
+          <DivinationView
+            profile={activeProfile}
+            chart={chart}
+            almanac={almanac}
+            aiSettings={aiSettings}
             onBookmarkToJournal={handleBookmarkToJournal}
             onOpenSettings={() => setSettingsModalOpen(true)}
           />
