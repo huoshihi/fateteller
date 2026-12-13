@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react';
-import { KeyRound, Plus, Sparkles, Users } from 'lucide-react';
+import {
+  BookmarkCheck,
+  BookmarkPlus,
+  KeyRound,
+  Plus,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import type {
   AiSettings,
   DailyAlmanac,
@@ -17,6 +24,11 @@ interface RelationshipViewProps {
   almanac: DailyAlmanac;
   aiSettings: AiSettings;
   onAddProfile: () => void;
+  onBookmarkToJournal: (payload: {
+    title: string;
+    category: 'relationship';
+    content: string;
+  }) => void;
   onOpenSettings: () => void;
 }
 
@@ -29,6 +41,7 @@ export function RelationshipView({
   almanac,
   aiSettings,
   onAddProfile,
+  onBookmarkToJournal,
   onOpenSettings,
 }: RelationshipViewProps) {
   const [profileAId, setProfileAId] = useState(activeProfileId);
@@ -40,6 +53,7 @@ export function RelationshipView({
   const [guideText, setGuideText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [bookmarked, setBookmarked] = useState(false);
 
   const profileA = profiles.find((p) => p.id === profileAId) ?? profiles[0];
   const profileB =
@@ -65,6 +79,7 @@ export function RelationshipView({
 
     setError('');
     setGuideText('');
+    setBookmarked(false);
     setLoading(true);
     try {
       await streamRelationshipGuide({
@@ -284,6 +299,39 @@ export function RelationshipView({
             {guideText && (
               <div className="rounded-2xl border border-[#E4DBCD] bg-[#FAF7F2] p-5">
                 <SimpleMarkdown content={guideText} />
+                {!loading && profileA && profileB && (
+                  <div className="mt-4 flex justify-end border-t border-[#E4DBCD]/80 pt-3">
+                    <button
+                      type="button"
+                      disabled={bookmarked}
+                      onClick={() => {
+                        onBookmarkToJournal({
+                          title: `相處指南・${profileA.name} × ${profileB.name}（${relationType}）`,
+                          category: 'relationship',
+                          content: guideText,
+                        });
+                        setBookmarked(true);
+                      }}
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                        bookmarked
+                          ? 'text-[#3F6B4E]'
+                          : 'text-[#6E655B] hover:text-[#B83B2A]'
+                      }`}
+                    >
+                      {bookmarked ? (
+                        <>
+                          <BookmarkCheck className="h-3.5 w-3.5" />
+                          已收藏至手札
+                        </>
+                      ) : (
+                        <>
+                          <BookmarkPlus className="h-3.5 w-3.5" />
+                          收藏此指南至手札
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

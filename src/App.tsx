@@ -1,32 +1,53 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BookMarked,
   BookOpen,
   CalendarCheck2,
   KeyRound,
   MessageSquareText,
+  ScrollText,
   Sun,
   UserRound,
   Users,
 } from 'lucide-react';
-import type { ActiveTab, AiDailyFortune, AiSettings, UserProfile } from './types';
+import type {
+  ActiveTab,
+  AiDailyFortune,
+  AiSettings,
+  DailyTodoItem,
+  DrawnLotRecord,
+  JournalCategory,
+  JournalEntry,
+  UserProfile,
+} from './types';
 import { calculateBaZiChart, calculateDailyAlmanac } from './lib/baziEngine';
 import {
+  buildBackupPayload,
   loadActiveProfileId,
   loadAiSettings,
   loadCachedDailyFortune,
+  loadDrawnLots,
+  loadJournalEntries,
   loadProfiles,
+  loadTodos,
   makeFortuneCacheKey,
+  parseBackupPayload,
   saveActiveProfileId,
   saveAiSettings,
   saveCachedDailyFortune,
+  saveDrawnLots,
+  saveJournalEntries,
   saveProfiles,
+  saveTodos,
 } from './lib/storage';
 import { generateAiDailyFortune } from './lib/geminiService';
 import { TodayOverview } from './components/TodayOverview';
 import { BaZiChartView } from './components/BaZiChartView';
 import { DatePickerHelper } from './components/DatePickerHelper';
+import { DailyLotView } from './components/DailyLotView';
 import { ConsultRoom } from './components/ConsultRoom';
 import { RelationshipView } from './components/RelationshipView';
+import { JournalView } from './components/JournalView';
 import { ProfileModal } from './components/ProfileModal';
 import { ApiSettingsModal } from './components/ApiSettingsModal';
 
@@ -38,8 +59,10 @@ const NAV_TABS: Array<{
   { id: 'today', label: '今日總覽', icon: Sun },
   { id: 'chart', label: '八字命盤', icon: BookOpen },
   { id: 'picker', label: '擇日小幫手', icon: CalendarCheck2 },
+  { id: 'lot', label: '每日一籤', icon: ScrollText },
   { id: 'consult', label: '清談問事', icon: MessageSquareText },
   { id: 'relationship', label: '相處指南', icon: Users },
+  { id: 'journal', label: '問事手札', icon: BookMarked },
 ];
 
 export function App() {
@@ -49,6 +72,16 @@ export function App() {
   );
   const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings());
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
+
+  // New stateful local data
+  const [todos, setTodos] = useState<DailyTodoItem[]>(() => loadTodos());
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(() =>
+    loadJournalEntries(),
+  );
+  const [drawnLots, setDrawnLots] = useState<Record<string, DrawnLotRecord>>(() =>
+    loadDrawnLots(),
+  );
+  const [toast, setToast] = useState<string>('');
 
   // Modals
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -66,6 +99,13 @@ export function App() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
 
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? '' : prev));
+    }, 2600);
+  }, []);
+
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0],
     [profiles, activeProfileId],
@@ -79,7 +119,9 @@ export function App() {
     [activeProfile, almanac.dateStr, aiSettings],
   );
 
-  // Load cached AI fortune whenever profile / date / model / tone changes
+  const drawnLotKey = `${almanac.dateStr}|${activeProfile.id}`;
+  const currentDrawnLot = drawnLots[drawnLotKey] ?? null;
+
   useEffect(() => {
     setAiError('');
     const cached = loadCachedDailyFortune(fortuneCacheKey);
@@ -120,6 +162,163 @@ export function App() {
   const handleSaveAiSettings = (next: AiSettings) => {
     setAiSettings(next);
     saveAiSettings(next);
+  };
+
+  // Daily Todos handlers
+  const handleAddTodo = (item: DailyTodoItem) => {
+    setTodos((prev) => {
+      const next = [item, ...prev];
+      saveTodos(next);
+      return next;
+    });
+  };
+
+  const handleToggleTodo = (id: string) => {
+    setTodos((prev) => {
+      const next = prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
+      saveTodos(next);
+      return next;
+    });
+  };
+
+  const handleDeleteTodo = (id: string) => {
+    setTodos((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      saveTodos(next);
+      return next;
+    });
+  };
+
+  // Drawn Lot handler
+  const handleSaveDrawnLot = (record: DrawnLotRecord | null) => {
+    setDrawnLots((prev) => {
+      const next = { ...prev };
+      if (record) {
+        next[drawnLotKey] = record;
+      } else {
+        delete next[drawnLotKey];
+      }
+      saveDrawnLots(next);
+      return next;
+    });
+  };
+
+  // Journal handlers
+  const handleAddJournalEntry = useCallback(
+    (entry: JournalEntry) => {
+      setJournalEntries((prev) => {
+        const next = [entry, ...prev];
+        saveJournalEntries(next);
+        return next;
+      });
+      showToast('已收錄至「問事手札」');
+    },
+    [showToast],
+  );
+
+  const handleBookmarkToJournal = useCallback(
+    (payload: { title: string; category: JournalCategory; content: string }) => {
+      handleAddJournalEntry({
+        id: `journal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: payload.title,
+        category: payload.category,
+        content: payload.content,
+        profileName: activeProfile.name,
+        dateStr: almanac.dateStr,
+        createdAt: Date.now(),
+        note: '',
+        reviewStatus: 'pending',
+      });
+    },
+    [activeProfile.name, almanac.dateStr, handleAddJournalEntry],
+  );
+
+  const handleUpdateJournalEntry = (id: string, patch: Partial<JournalEntry>) => {
+    setJournalEntries((prev) => {
+      const next = prev.map((e) => (e.id === id ? { ...e, ...patch } : e));
+      saveJournalEntries(next);
+      return next;
+    });
+  };
+
+  const handleDeleteJournalEntry = (id: string) => {
+    setJournalEntries((prev) => {
+      const next = prev.filter((e) => e.id !== id);
+      saveJournalEntries(next);
+      return next;
+    });
+  };
+
+  const handleBookmarkFortune = () => {
+    if (!aiFortune) return;
+    const content = `**今日判詞**：「${aiFortune.verdict}」（今日指數 ${aiFortune.score}）
+${aiFortune.overallAnalysis}
+
+### 四維度運勢
+- **事業・工作**：${aiFortune.dimensions.career}
+- **財運・理財**：${aiFortune.dimensions.wealth}
+- **感情・人際**：${aiFortune.dimensions.relationship}
+- **身心・作息**：${aiFortune.dimensions.wellbeing}
+
+### 專屬宜忌與叮嚀
+- **今日宜**：${aiFortune.personalYi.join('、')}
+- **今日忌**：${aiFortune.personalJi.join('、')}
+- **叮嚀**：${aiFortune.dailyReminder}`;
+
+    handleBookmarkToJournal({
+      title: `今日運勢・${almanac.ganZhiDay}日「${aiFortune.verdict}」`,
+      category: 'fortune',
+      content,
+    });
+  };
+
+  // Backup Export / Import
+  const handleExportBackup = () => {
+    const payload = buildBackupPayload({
+      profiles,
+      journal: journalEntries,
+      todos,
+      drawnLots,
+    });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sujian-backup-${almanac.dateStr}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportBackup = (jsonText: string): { ok: boolean; message: string } => {
+    try {
+      const payload = parseBackupPayload(jsonText);
+      setProfiles(payload.profiles);
+      saveProfiles(payload.profiles);
+      const nextActive = payload.profiles[0].id;
+      setActiveProfileId(nextActive);
+      saveActiveProfileId(nextActive);
+
+      setJournalEntries(payload.journal);
+      saveJournalEntries(payload.journal);
+
+      setTodos(payload.todos);
+      saveTodos(payload.todos);
+
+      setDrawnLots(payload.drawnLots);
+      saveDrawnLots(payload.drawnLots);
+
+      return {
+        ok: true,
+        message: `還原成功！已載入 ${payload.profiles.length} 組命盤、${payload.journal.length} 筆手札與 ${payload.todos.length} 筆待辦。`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : '匯入失敗，請確認檔案格式正確。',
+      };
+    }
   };
 
   const handleGenerateFortune = useCallback(
@@ -183,7 +382,6 @@ export function App() {
       {/* Top Scholarly Header */}
       <header className="sticky top-0 z-30 border-b border-[#E4DBCD] bg-[#FAF7F2]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          {/* Brand Seal */}
           <button
             type="button"
             onClick={() => setActiveTab('today')}
@@ -202,7 +400,6 @@ export function App() {
             </div>
           </button>
 
-          {/* Right Action Controls */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -245,7 +442,7 @@ export function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
                     isActive
                       ? 'border-[#B83B2A] text-[#231F1D]'
                       : 'border-transparent text-[#7A7268] hover:text-[#231F1D]'
@@ -257,6 +454,11 @@ export function App() {
                     }`}
                   />
                   {tab.label}
+                  {tab.id === 'journal' && journalEntries.length > 0 && (
+                    <span className="rounded-full bg-[#EFE7DA] px-1.5 py-0.2 text-[10px] text-[#595047]">
+                      {journalEntries.length}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -275,9 +477,15 @@ export function App() {
             aiFortune={aiFortune}
             aiLoading={aiLoading}
             aiError={aiError}
+            todos={todos}
+            onAddTodo={handleAddTodo}
+            onToggleTodo={handleToggleTodo}
+            onDeleteTodo={handleDeleteTodo}
             onGenerateFortune={handleGenerateFortune}
+            onBookmarkFortune={handleBookmarkFortune}
             onOpenSettings={() => setSettingsModalOpen(true)}
             onGoConsult={openConsultWithPrompt}
+            onGoLot={() => setActiveTab('lot')}
             onEditProfile={openEditActiveProfile}
           />
         )}
@@ -299,6 +507,19 @@ export function App() {
           />
         )}
 
+        {activeTab === 'lot' && (
+          <DailyLotView
+            profile={activeProfile}
+            chart={chart}
+            almanac={almanac}
+            aiSettings={aiSettings}
+            drawnRecord={currentDrawnLot}
+            onSaveDrawnRecord={handleSaveDrawnLot}
+            onBookmarkToJournal={handleBookmarkToJournal}
+            onOpenSettings={() => setSettingsModalOpen(true)}
+          />
+        )}
+
         {activeTab === 'consult' && (
           <ConsultRoom
             profile={activeProfile}
@@ -307,6 +528,7 @@ export function App() {
             aiSettings={aiSettings}
             prefillPrompt={consultPrefill}
             onConsumePrefill={() => setConsultPrefill('')}
+            onBookmarkToJournal={handleBookmarkToJournal}
             onOpenSettings={() => setSettingsModalOpen(true)}
           />
         )}
@@ -318,7 +540,21 @@ export function App() {
             almanac={almanac}
             aiSettings={aiSettings}
             onAddProfile={openCreateProfile}
+            onBookmarkToJournal={handleBookmarkToJournal}
             onOpenSettings={() => setSettingsModalOpen(true)}
+          />
+        )}
+
+        {activeTab === 'journal' && (
+          <JournalView
+            entries={journalEntries}
+            activeProfileName={activeProfile.name}
+            todayDateStr={almanac.dateStr}
+            onAddEntry={handleAddJournalEntry}
+            onUpdateEntry={handleUpdateJournalEntry}
+            onDeleteEntry={handleDeleteJournalEntry}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
           />
         )}
       </main>
@@ -329,6 +565,13 @@ export function App() {
           素箋・日常八字與命理日曆 ｜ 曆法排盤於本機即時演算，AI 採用 BYOK 直連 Google Gemini Interactions API，內容僅供生活思辨與節奏參考。
         </div>
       </footer>
+
+      {/* Subtle Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-xl border border-[#3F6B4E]/30 bg-[#231F1D] px-4 py-2.5 text-xs font-medium text-[#FAF7F2] shadow-lg">
+          {toast}
+        </div>
+      )}
 
       {/* Modals */}
       <ProfileModal

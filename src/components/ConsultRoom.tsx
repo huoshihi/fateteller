@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookmarkCheck,
+  BookmarkPlus,
   KeyRound,
   MessageSquareText,
   RotateCcw,
@@ -12,6 +14,7 @@ import type {
   BaZiChart,
   ChatMessage,
   DailyAlmanac,
+  JournalCategory,
   UserProfile,
 } from '../types';
 import { streamConsultationReply } from '../lib/geminiService';
@@ -24,6 +27,11 @@ interface ConsultRoomProps {
   aiSettings: AiSettings;
   prefillPrompt?: string;
   onConsumePrefill?: () => void;
+  onBookmarkToJournal: (payload: {
+    title: string;
+    category: JournalCategory;
+    content: string;
+  }) => void;
   onOpenSettings: () => void;
 }
 
@@ -41,10 +49,12 @@ export function ConsultRoom({
   aiSettings,
   prefillPrompt,
   onConsumePrefill,
+  onBookmarkToJournal,
   onOpenSettings,
 }: ConsultRoomProps) {
   const [subMode, setSubMode] = useState<'chat' | 'decision'>('chat');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [savedMsgIds, setSavedMsgIds] = useState<Record<string, boolean>>({});
   const [interactionId, setInteractionId] = useState<string | undefined>(undefined);
   const [inputText, setInputText] = useState('');
   const [streaming, setStreaming] = useState(false);
@@ -347,40 +357,90 @@ ${decisionConcern.trim() ? `我最在意的考量：${decisionConcern.trim()}` :
               </div>
             </div>
           ) : (
-            messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex ${
-                  msg.role === 'user' ? 'justify-end' : 'justify-start'
-                }`}
-              >
+            messages.map((msg, msgIdx) => {
+              const prevUserMsg =
+                msg.role === 'assistant' && msgIdx > 0 ? messages[msgIdx - 1] : null;
+              const isSaved = Boolean(savedMsgIds[msg.id]);
+
+              return (
                 <div
-                  className={`max-w-[88%] rounded-2xl px-4 py-3.5 ${
-                    msg.role === 'user'
-                      ? 'bg-[#231F1D] text-[#FAF7F2]'
-                      : 'border border-[#E4DBCD] bg-[#FAF7F2] text-[#231F1D]'
+                  key={msg.id}
+                  className={`flex ${
+                    msg.role === 'user' ? 'justify-end' : 'justify-start'
                   }`}
                 >
-                  {msg.role === 'user' ? (
-                    <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                      {msg.isDecision && (
-                        <span className="mb-1.5 inline-block rounded bg-[#B83B2A] px-2 py-0.5 text-[10px] font-medium text-white">
-                          抉擇小幫手
-                        </span>
-                      )}
-                      <div>{msg.content}</div>
-                    </div>
-                  ) : msg.content ? (
-                    <SimpleMarkdown content={msg.content} />
-                  ) : (
-                    <div className="flex items-center gap-2 text-xs text-[#7A7268]">
-                      <span className="h-2 w-2 animate-pulse rounded-full bg-[#B83B2A]" />
-                      正在觀盤思索中…
-                    </div>
-                  )}
+                  <div
+                    className={`max-w-[88%] rounded-2xl px-4 py-3.5 ${
+                      msg.role === 'user'
+                        ? 'bg-[#231F1D] text-[#FAF7F2]'
+                        : 'border border-[#E4DBCD] bg-[#FAF7F2] text-[#231F1D]'
+                    }`}
+                  >
+                    {msg.role === 'user' ? (
+                      <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                        {msg.isDecision && (
+                          <span className="mb-1.5 inline-block rounded bg-[#B83B2A] px-2 py-0.5 text-[10px] font-medium text-white">
+                            抉擇小幫手
+                          </span>
+                        )}
+                        <div>{msg.content}</div>
+                      </div>
+                    ) : msg.content ? (
+                      <div>
+                        <SimpleMarkdown content={msg.content} />
+                        {!streaming && (
+                          <div className="mt-3 flex justify-end border-t border-[#E4DBCD]/70 pt-2">
+                            <button
+                              type="button"
+                              disabled={isSaved}
+                              onClick={() => {
+                                const isDecisionReply = Boolean(prevUserMsg?.isDecision);
+                                const rawQ = prevUserMsg?.content.split('\n')[0] ?? '問事紀錄';
+                                const shortTitle =
+                                  rawQ.length > 24 ? `${rawQ.slice(0, 24)}…` : rawQ;
+                                const combined = prevUserMsg
+                                  ? `**提問**：\n${prevUserMsg.content}\n\n### AI 解析\n${msg.content}`
+                                  : msg.content;
+                                onBookmarkToJournal({
+                                  title: isDecisionReply
+                                    ? `抉擇分析・${shortTitle.replace(/^【.*?】/, '') || '選項評估'}`
+                                    : `問事・${shortTitle}`,
+                                  category: isDecisionReply ? 'decision' : 'consult',
+                                  content: combined,
+                                });
+                                setSavedMsgIds((prev) => ({ ...prev, [msg.id]: true }));
+                              }}
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium transition-colors ${
+                                isSaved
+                                  ? 'text-[#3F6B4E]'
+                                  : 'text-[#7A7268] hover:text-[#B83B2A]'
+                              }`}
+                            >
+                              {isSaved ? (
+                                <>
+                                  <BookmarkCheck className="h-3.5 w-3.5" />
+                                  已收藏至手札
+                                </>
+                              ) : (
+                                <>
+                                  <BookmarkPlus className="h-3.5 w-3.5" />
+                                  收藏至手札
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs text-[#7A7268]">
+                        <span className="h-2 w-2 animate-pulse rounded-full bg-[#B83B2A]" />
+                        正在觀盤思索中…
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
           <div ref={bottomRef} />
         </div>

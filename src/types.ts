@@ -180,5 +180,79 @@ export type ActiveTab =
   | 'today'
   | 'chart'
   | 'picker'
+  | 'lot'
   | 'consult'
-  | 'relationship';
+  | 'relationship'
+  | 'journal';
+
+export type TodoCategory =
+  | 'work'
+  | 'social'
+  | 'finance'
+  | 'home'
+  | 'study'
+  | 'self';
+
+export interface DailyTodoItem {
+  id: string;
+  dateStr: string;
+  text: string;
+  category: TodoCategory;
+  pinnedSlotLabel?: string;
+  done: boolean;
+  createdAt: number;
+}
+
+export type LotLevel = '上上籤' | '上吉籤' | '中吉籤' | '中平籤' | '守正籤';
+
+export interface FortuneLot {
+  id: number;
+  numberLabel: string;
+  level: LotLevel;
+  title: string;
+  poem: [string, string, string, string];
+  essence: string;
+  modernAdvice: string;
+  elementHint: FiveElement;
+  keyword: string;
+}
+
+export interface DrawnLotRecord {
+  dateStr: string;
+  profileId: string;
+  lotId: number;
+  drawnAt: string;
+  question?: string;
+  aiReading?: string;
+}
+
+export type JournalCategory =
+  | 'consult'
+  | 'decision'
+  | 'lot'
+  | 'fortune'
+  | 'relationship'
+  | 'note';
+
+export type JournalReviewStatus = 'pending' | 'helpful' | 'verified' | 'archived';
+
+export interface JournalEntry {
+  id: string;
+  title: string;
+  category: JournalCategory;
+  content: string;
+  profileName: string;
+  dateStr: string;
+  createdAt: number;
+  note: string;
+  reviewStatus: JournalReviewStatus;
+}
+
+export interface SuJianBackupPayload {
+  version: 1;
+  exportedAt: string;
+  profiles: UserProfile[];
+  journal: JournalEntry[];
+  todos: DailyTodoItem[];
+  drawnLots: Record<string, DrawnLotRecord>;
+}

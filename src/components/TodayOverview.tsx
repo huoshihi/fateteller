@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import {
   AlertTriangle,
+  BookmarkPlus,
   Clock,
   Compass,
   KeyRound,
   Palette,
   RefreshCw,
+  ScrollText,
   Sparkles,
 } from 'lucide-react';
 import type {
@@ -13,9 +15,11 @@ import type {
   AiSettings,
   BaZiChart,
   DailyAlmanac,
+  DailyTodoItem,
   UserProfile,
 } from '../types';
 import { FIVE_ELEMENT_META } from '../lib/traditional';
+import { DailyTodoCard } from './DailyTodoCard';
 
 interface TodayOverviewProps {
   profile: UserProfile;
@@ -25,9 +29,15 @@ interface TodayOverviewProps {
   aiFortune: AiDailyFortune | null;
   aiLoading: boolean;
   aiError: string;
+  todos: DailyTodoItem[];
+  onAddTodo: (item: DailyTodoItem) => void;
+  onToggleTodo: (id: string) => void;
+  onDeleteTodo: (id: string) => void;
   onGenerateFortune: (forceRefresh?: boolean) => void;
+  onBookmarkFortune: () => void;
   onOpenSettings: () => void;
   onGoConsult: (prefill?: string) => void;
+  onGoLot: () => void;
   onEditProfile: () => void;
 }
 
@@ -39,9 +49,15 @@ export function TodayOverview({
   aiFortune,
   aiLoading,
   aiError,
+  todos,
+  onAddTodo,
+  onToggleTodo,
+  onDeleteTodo,
   onGenerateFortune,
+  onBookmarkFortune,
   onOpenSettings,
   onGoConsult,
+  onGoLot,
   onEditProfile,
 }: TodayOverviewProps) {
   const currentHour = useMemo(() => new Date().getHours(), []);
@@ -129,6 +145,16 @@ export function TodayOverview({
           </div>
         )}
       </section>
+
+      {/* Daily To-Do Card (順時待辦) */}
+      <DailyTodoCard
+        almanac={almanac}
+        todos={todos}
+        onAddTodo={onAddTodo}
+        onToggleTodo={onToggleTodo}
+        onDeleteTodo={onDeleteTodo}
+        onAskAiPlan={onGoConsult}
+      />
 
       {/* Main Two-Column Grid: Traditional Almanac + Lifestyle vs AI Personalized Fortune */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -440,15 +466,33 @@ export function TodayOverview({
                   <strong className="text-[#231F1D]">今日叮嚀：</strong>
                   {aiFortune.dailyReminder}
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onGoConsult(`結合我今天的運勢「${aiFortune.verdict}」，我今天最該優先處理或注意哪件事？`)
-                  }
-                  className="shrink-0 font-medium text-[#B83B2A] hover:underline"
-                >
-                  延伸去問事 →
-                </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onBookmarkFortune}
+                    className="inline-flex items-center gap-1 font-medium text-[#595047] hover:text-[#B83B2A]"
+                  >
+                    <BookmarkPlus className="h-3.5 w-3.5" />
+                    收藏至手札
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onGoLot}
+                    className="inline-flex items-center gap-1 font-medium text-[#595047] hover:text-[#B83B2A]"
+                  >
+                    <ScrollText className="h-3.5 w-3.5" />
+                    抽今日一籤
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onGoConsult(`結合我今天的運勢「${aiFortune.verdict}」，我今天最該優先處理或注意哪件事？`)
+                    }
+                    className="font-medium text-[#B83B2A] hover:underline"
+                  >
+                    延伸去問事 →
+                  </button>
+                </div>
               </div>
             </div>
           )}

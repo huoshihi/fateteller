@@ -4,6 +4,7 @@ import type {
   AiSettings,
   BaZiChart,
   DailyAlmanac,
+  FortuneLot,
   UserProfile,
 } from '../types';
 import { buildChartContextBlock } from './baziEngine';
@@ -275,6 +276,72 @@ ${summarize(profileA, chartA)}
 ${summarize(profileB, chartB)}
 
 ${focusTopic.trim() ? `【特別想了解的互動主題】\n${focusTopic.trim()}` : ''}`;
+
+  let fullText = '';
+  try {
+    const stream = await ai.interactions.create({
+      model: settings.model,
+      system_instruction: systemInstruction,
+      input: userInput,
+      store: false,
+      stream: true,
+    });
+
+    for await (const event of stream) {
+      if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+        const piece = event.delta.text ?? '';
+        if (piece) {
+          fullText += piece;
+          onDelta(piece);
+        }
+      }
+    }
+
+    return fullText;
+  } catch (err) {
+    throw new Error(normalizeGeminiError(err));
+  }
+}
+
+export async function streamLotInterpretation(params: {
+  profile: UserProfile;
+  chart: BaZiChart;
+  almanac: DailyAlmanac;
+  lot: FortuneLot;
+  question?: string;
+  settings: AiSettings;
+  onDelta: (chunk: string) => void;
+}): Promise<string> {
+  const { profile, chart, almanac, lot, question, settings, onDelta } = params;
+
+  if (!settings.apiKey.trim()) {
+    throw new Error('請先在右上角「設定 AI Key」中填入你的 Gemini API Key。');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: settings.apiKey.trim() });
+  const chartContext = buildChartContextBlock(profile, chart, almanac);
+
+  const systemInstruction = `你是「素箋」的解籤與八字生活顧問。
+請使用繁體中文（台灣習慣用語）為使用者解讀今日抽到的素箋靈籤，並結合其精準八字命盤與今日流日，給出溫潤、務實且貼近日常生活的指引。
+${getToneInstruction(settings.tone)}
+${getThreePillarRule(chart.isThreePillars)}
+
+請用以下精煉結構回覆（約 250–380 字）：
+### 一、籤詩與命盤的呼應
+（將籤意與命主日主／五行平衡、今日流日干支連結起來）
+### 二、今日具體行動指引
+（條列 2–3 點今天就能做到的具體做法或心態調整）
+### 三、今日提醒
+（一句簡短有溫度的叮嚀）`;
+
+  const userInput = `【今日抽得素箋】
+- 籤號：${lot.numberLabel}（${lot.level}）— ${lot.title}
+- 籤詩：${lot.poem.join('，')}
+- 核心意象：${lot.essence}
+- 五行提示：${lot.elementHint}（關鍵字：${lot.keyword}）
+${question?.trim() ? `- 抽籤時心中默念的問題：${question.trim()}` : '- 抽籤主題：今日整體指引'}
+
+${chartContext}`;
 
   let fullText = '';
   try {
