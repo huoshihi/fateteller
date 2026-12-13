@@ -31,6 +31,7 @@ const CATEGORY_LABELS: Record<JournalCategory, string> = {
   decision: '抉擇分析',
   lot: '每日一籤',
   fortune: '今日運勢',
+  monthly: '流月運勢',
   relationship: '相處指南',
   note: '隨手筆記',
 };
@@ -248,7 +249,18 @@ export function JournalView({
         {/* Filters & Search */}
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap gap-1.5">
-            {(['all', 'consult', 'decision', 'lot', 'fortune', 'relationship', 'note'] as const).map(
+            {(
+              [
+                'all',
+                'consult',
+                'decision',
+                'lot',
+                'fortune',
+                'monthly',
+                'relationship',
+                'note',
+              ] as const
+            ).map(
               (cat) => (
                 <button
                   key={cat}

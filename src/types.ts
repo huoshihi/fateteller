@@ -178,6 +178,7 @@ export interface ChatMessage {
 
 export type ActiveTab =
   | 'today'
+  | 'calendar'
   | 'chart'
   | 'picker'
   | 'lot'
@@ -231,8 +232,56 @@ export type JournalCategory =
   | 'decision'
   | 'lot'
   | 'fortune'
+  | 'monthly'
   | 'relationship'
   | 'note';
+
+export interface CalendarDayCell {
+  dateStr: string;
+  year: number;
+  month: number;
+  day: number;
+  isCurrentMonth: boolean;
+  isToday: boolean;
+  lunarLabel: string;
+  isSolarTerm: boolean;
+  ganZhiDay: string;
+  dayElement: FiveElement;
+  isYellowRoad: boolean;
+  clashesWithUser: boolean;
+  harmonizesWithUser: boolean;
+}
+
+export interface MonthlyFlowItem {
+  index: number;
+  lunarMonthName: string;
+  solarYear: number;
+  solarMonth: number;
+  ganZhi: string;
+  gan: string;
+  zhi: string;
+  ganElement: FiveElement;
+  zhiElement: FiveElement;
+  startJie: string;
+  startDateStr: string;
+  endDateStr: string;
+  relationTag: string;
+  relationBrief: string;
+  rhythmStatus: '順勢' | '平穩' | '宜守';
+  rhythmNote: string;
+  isCurrentMonth: boolean;
+}
+
+export interface AnnualFlowSummary {
+  year: number;
+  ganZhiYear: string;
+  zodiac: string;
+  yearElement: FiveElement;
+  relationTag: string;
+  yearOverview: string;
+  taiSuiNote: string;
+  months: MonthlyFlowItem[];
+}
 
 export type JournalReviewStatus = 'pending' | 'helpful' | 'verified' | 'archived';
 

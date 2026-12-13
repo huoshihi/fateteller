@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
   BookOpen,
+  Calendar,
   CalendarCheck2,
   KeyRound,
   MessageSquareText,
@@ -42,6 +43,7 @@ import {
 } from './lib/storage';
 import { generateAiDailyFortune } from './lib/geminiService';
 import { TodayOverview } from './components/TodayOverview';
+import { CalendarFlowView } from './components/CalendarFlowView';
 import { BaZiChartView } from './components/BaZiChartView';
 import { DatePickerHelper } from './components/DatePickerHelper';
 import { DailyLotView } from './components/DailyLotView';
@@ -57,6 +59,7 @@ const NAV_TABS: Array<{
   icon: typeof Sun;
 }> = [
   { id: 'today', label: '今日總覽', icon: Sun },
+  { id: 'calendar', label: '運勢日曆', icon: Calendar },
   { id: 'chart', label: '八字命盤', icon: BookOpen },
   { id: 'picker', label: '擇日小幫手', icon: CalendarCheck2 },
   { id: 'lot', label: '每日一籤', icon: ScrollText },
@@ -72,6 +75,7 @@ export function App() {
   );
   const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings());
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
 
   // New stateful local data
   const [todos, setTodos] = useState<DailyTodoItem[]>(() => loadTodos());
@@ -112,7 +116,25 @@ export function App() {
   );
 
   const chart = useMemo(() => calculateBaZiChart(activeProfile), [activeProfile]);
-  const almanac = useMemo(() => calculateDailyAlmanac(chart), [chart]);
+  const almanac = useMemo(
+    () => calculateDailyAlmanac(chart, selectedDate),
+    [chart, selectedDate],
+  );
+  const isSelectedToday = useMemo(() => {
+    const now = new Date();
+    return (
+      selectedDate.getFullYear() === now.getFullYear() &&
+      selectedDate.getMonth() === now.getMonth() &&
+      selectedDate.getDate() === now.getDate()
+    );
+  }, [selectedDate]);
+
+  const handleShiftDate = (deltaDays: number) => {
+    setSelectedDate(
+      (prev) =>
+        new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + deltaDays),
+    );
+  };
 
   const fortuneCacheKey = useMemo(
     () => makeFortuneCacheKey(activeProfile, almanac.dateStr, aiSettings),
@@ -473,11 +495,15 @@ ${aiFortune.overallAnalysis}
             profile={activeProfile}
             chart={chart}
             almanac={almanac}
+            isToday={isSelectedToday}
             aiSettings={aiSettings}
             aiFortune={aiFortune}
             aiLoading={aiLoading}
             aiError={aiError}
             todos={todos}
+            onShiftDate={handleShiftDate}
+            onResetToToday={() => setSelectedDate(new Date())}
+            onOpenCalendar={() => setActiveTab('calendar')}
             onAddTodo={handleAddTodo}
             onToggleTodo={handleToggleTodo}
             onDeleteTodo={handleDeleteTodo}
@@ -487,6 +513,25 @@ ${aiFortune.overallAnalysis}
             onGoConsult={openConsultWithPrompt}
             onGoLot={() => setActiveTab('lot')}
             onEditProfile={openEditActiveProfile}
+          />
+        )}
+
+        {activeTab === 'calendar' && (
+          <CalendarFlowView
+            profile={activeProfile}
+            chart={chart}
+            selectedDate={selectedDate}
+            almanac={almanac}
+            todos={todos}
+            aiSettings={aiSettings}
+            onSelectDate={setSelectedDate}
+            onOpenSelectedDayInOverview={(d) => {
+              setSelectedDate(d);
+              setActiveTab('today');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onBookmarkToJournal={handleBookmarkToJournal}
+            onOpenSettings={() => setSettingsModalOpen(true)}
           />
         )}
 

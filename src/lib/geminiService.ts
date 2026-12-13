@@ -2,9 +2,11 @@ import { GoogleGenAI } from '@google/genai';
 import type {
   AiDailyFortune,
   AiSettings,
+  AnnualFlowSummary,
   BaZiChart,
   DailyAlmanac,
   FortuneLot,
+  MonthlyFlowItem,
   UserProfile,
 } from '../types';
 import { buildChartContextBlock } from './baziEngine';
@@ -340,6 +342,71 @@ ${getThreePillarRule(chart.isThreePillars)}
 - 核心意象：${lot.essence}
 - 五行提示：${lot.elementHint}（關鍵字：${lot.keyword}）
 ${question?.trim() ? `- 抽籤時心中默念的問題：${question.trim()}` : '- 抽籤主題：今日整體指引'}
+
+${chartContext}`;
+
+  let fullText = '';
+  try {
+    const stream = await ai.interactions.create({
+      model: settings.model,
+      system_instruction: systemInstruction,
+      input: userInput,
+      store: false,
+      stream: true,
+    });
+
+    for await (const event of stream) {
+      if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+        const piece = event.delta.text ?? '';
+        if (piece) {
+          fullText += piece;
+          onDelta(piece);
+        }
+      }
+    }
+
+    return fullText;
+  } catch (err) {
+    throw new Error(normalizeGeminiError(err));
+  }
+}
+
+export async function streamMonthlyFlowFortune(params: {
+  profile: UserProfile;
+  chart: BaZiChart;
+  almanac: DailyAlmanac;
+  annual: AnnualFlowSummary;
+  month: MonthlyFlowItem;
+  settings: AiSettings;
+  onDelta: (chunk: string) => void;
+}): Promise<string> {
+  const { profile, chart, almanac, annual, month, settings, onDelta } = params;
+
+  if (!settings.apiKey.trim()) {
+    throw new Error('請先在右上角「設定 AI Key」中填入你的 Gemini API Key。');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: settings.apiKey.trim() });
+  const chartContext = buildChartContextBlock(profile, chart, almanac);
+
+  const systemInstruction = `你是「素箋」的八字流年流月顧問。
+請使用繁體中文（台灣用語），結合命主的精準八字、流年干支與指定流月干支，撰寫一份務實好執行的「本月重點運勢與節奏規劃」。
+${getToneInstruction(settings.tone)}
+${getThreePillarRule(chart.isThreePillars)}
+
+請用以下清晰分節回覆（約 300–450 字）：
+### 一、本月整體氣場與核心關鍵字
+### 二、事業與財務節奏建議
+### 三、人際、感情與身心照顧
+### 四、本月三個具體行動重點（條列式）`;
+
+  const userInput = `請為命主解析以下流月運勢：
+
+【流年與指定流月】
+- 流年：${annual.year} 年（${annual.ganZhiYear}年・屬${annual.zodiac}｜${annual.relationTag}）
+- 流年太歲互動：${annual.taiSuiNote}
+- 指定流月：${month.lunarMonthName}「${month.ganZhi}月」（節氣區間：${month.startDateStr} ${month.startJie}起 ～ ${month.endDateStr}）
+- 流月五行與節奏：天干${month.ganElement}・地支${month.zhiElement}｜${month.relationTag}｜狀態「${month.rhythmStatus}」（${month.rhythmNote}）
 
 ${chartContext}`;
 

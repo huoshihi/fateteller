@@ -2,6 +2,9 @@ import { useMemo } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Compass,
   KeyRound,
@@ -25,11 +28,15 @@ interface TodayOverviewProps {
   profile: UserProfile;
   chart: BaZiChart;
   almanac: DailyAlmanac;
+  isToday: boolean;
   aiSettings: AiSettings;
   aiFortune: AiDailyFortune | null;
   aiLoading: boolean;
   aiError: string;
   todos: DailyTodoItem[];
+  onShiftDate: (deltaDays: number) => void;
+  onResetToToday: () => void;
+  onOpenCalendar: () => void;
   onAddTodo: (item: DailyTodoItem) => void;
   onToggleTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
@@ -45,11 +52,15 @@ export function TodayOverview({
   profile,
   chart,
   almanac,
+  isToday,
   aiSettings,
   aiFortune,
   aiLoading,
   aiError,
   todos,
+  onShiftDate,
+  onResetToToday,
+  onOpenCalendar,
   onAddTodo,
   onToggleTodo,
   onDeleteTodo,
@@ -64,8 +75,51 @@ export function TodayOverview({
 
   return (
     <div className="space-y-6">
-      {/* Hero Paper Strip: Today's Calendar + User Pillar Summary */}
+      {/* Hero Paper Strip: Date Switcher + Calendar + User Pillar Summary */}
       <section className="paper-card rounded-2xl p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4DBCD]/80 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => onShiftDate(-1)}
+              className="inline-flex items-center gap-0.5 rounded-lg border border-[#DDD3C3] bg-[#FAF7F2] px-2 py-1 text-[#595047] hover:border-[#B83B2A] hover:text-[#B83B2A]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              前一天
+            </button>
+            <button
+              type="button"
+              onClick={() => onShiftDate(1)}
+              className="inline-flex items-center gap-0.5 rounded-lg border border-[#DDD3C3] bg-[#FAF7F2] px-2 py-1 text-[#595047] hover:border-[#B83B2A] hover:text-[#B83B2A]"
+            >
+              後一天
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+            {!isToday && (
+              <>
+                <span className="rounded-full bg-[#B83B2A]/10 px-2.5 py-1 font-medium text-[#B83B2A]">
+                  檢視指定日期
+                </span>
+                <button
+                  type="button"
+                  onClick={onResetToToday}
+                  className="rounded-lg bg-[#231F1D] px-2.5 py-1 font-medium text-[#FAF7F2] hover:bg-[#3A3330]"
+                >
+                  回到今天
+                </button>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onOpenCalendar}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#595047] hover:text-[#B83B2A]"
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            打開運勢月曆 / 流年十二月 →
+          </button>
+        </div>
+
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E655B]">
@@ -529,7 +583,7 @@ export function TodayOverview({
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {almanac.hourlyTimeline.map((slot) => {
             const isNow =
-              currentHour >= slot.startHour && currentHour <= slot.endHour;
+              isToday && currentHour >= slot.startHour && currentHour <= slot.endHour;
             return (
               <div
                 key={`${slot.index}-${slot.shichen}`}
